@@ -1,0 +1,83 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String   @unique
+  password  String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  groupsCreated Group[] @relation("GroupCreator")
+  groups        Participant[] // Groups the user is a participant in
+}
+
+model Group {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  description String?
+  creatorId   String   @db.ObjectId
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  creator      User          @relation("GroupCreator", fields: [creatorId], references: [id])
+  participants Participant[]
+  expenses     Expense[]
+}
+
+model Participant {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  groupId   String   @db.ObjectId
+  userId    String?  @db.ObjectId // Optional link to a registered user
+  
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id])
+  
+  expenseSplits ExpenseSplit[]
+  expensesPaid  Expense[]
+
+  @@unique([groupId, name]) // Unique name within a group
+}
+
+model Expense {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  description String
+  amount      Float    // MongoDB handles floats well, avoiding Decimal128 complexity for now
+  date        DateTime @default(now())
+  
+  groupId     String   @db.ObjectId
+  payerId     String   @db.ObjectId
+  
+  group       Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  payer       Participant @relation(fields: [payerId], references: [id])
+  
+  splits      ExpenseSplit[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ExpenseSplit {
+  id            String  @id @default(auto()) @map("_id") @db.ObjectId
+  expenseId     String  @db.ObjectId
+  participantId String  @db.ObjectId
+  amount        Float
+  
+  expense       Expense     @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId])
+  @@index([participantId])
+}
